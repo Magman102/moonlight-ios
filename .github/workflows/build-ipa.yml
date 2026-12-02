@@ -71,6 +71,12 @@ jobs:
           rm -rf Payload && mkdir Payload
           cp -R "$APP" Payload/
           zip -qry "$IPA_NAME" Payload
+          echo "--- app check ---"
+          EXE=$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$APP/Info.plist")
+          lipo -info "$APP/$EXE"
+          /usr/libexec/PlistBuddy -c "Print :MinimumOSVersion" "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleDisplayName" "$APP/Info.plist"
+          ls "$APP"
           ls -l "$IPA_NAME"
           VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Info.plist")
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"

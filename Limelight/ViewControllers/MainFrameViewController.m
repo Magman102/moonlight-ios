@@ -8,6 +8,9 @@
 @import ImageIO;
 
 #import "MainFrameViewController.h"
+#if !TARGET_OS_TV
+#import "PCRemote.h"
+#endif
 #import "CryptoManager.h"
 #import "HttpManager.h"
 #import "Connection.h"
@@ -530,6 +533,24 @@ static NSMutableSet* hostList;
             });
         }];
     }]];
+#if !TARGET_OS_TV
+    // PC Remote: PC Remote Companion actions, which work even when Apollo doesn't
+    NSString* companionAddress = host.activeAddress ?: host.address;
+    if (companionAddress != nil) {
+        [longClickAlert addAction:[UIAlertAction actionWithTitle:@"PC Status" style:UIAlertActionStyleDefault handler:^(UIAlertAction* action) {
+            [PCRemoteUI showStatusForAddress:companionAddress from:[self activeViewController]];
+        }]];
+        [longClickAlert addAction:[UIAlertAction actionWithTitle:@"Files on PC" style:UIAlertActionStyleDefault handler:^(UIAlertAction* action) {
+            [PCRemoteUI showFilesForAddress:companionAddress from:[self activeViewController]];
+        }]];
+        [longClickAlert addAction:[UIAlertAction actionWithTitle:@"Restart PC" style:UIAlertActionStyleDestructive handler:^(UIAlertAction* action) {
+            [PCRemoteUI confirmRestartForAddress:companionAddress from:[self activeViewController]];
+        }]];
+        [longClickAlert addAction:[UIAlertAction actionWithTitle:@"Forget Companion Code" style:UIAlertActionStyleDefault handler:^(UIAlertAction* action) {
+            [PCRemoteUI forgetHelperCodeForAddress:companionAddress from:[self activeViewController]];
+        }]];
+    }
+#endif
 #if !TARGET_OS_TV
     if (host.state != StateOnline) {
         [longClickAlert addAction:[UIAlertAction actionWithTitle:@"NVIDIA GameStream End-of-Service" style:UIAlertActionStyleDefault handler:^(UIAlertAction* action){

@@ -31,6 +31,11 @@
 - (NSURLRequest*) newAppAssetRequestWithAppId:(NSString*)appId;
 - (void) executeRequestSynchronously:(HttpRequest*)request;
 
+// PC Remote: Apollo clipboard sync. Pass nil to read the PC clipboard, or text to set it.
+- (NSURLRequest*) newClipboardRequestWithText:(NSString*)text;
+// Runs a request with the paired client certificate and returns the raw body.
+- (NSData*) executeRawRequest:(NSURLRequest*)request statusCode:(NSInteger*)statusCode;
+
 @end
 
 

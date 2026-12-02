@@ -180,6 +180,51 @@
     }
 }
 
+- (NSURLRequest*) newClipboardRequestWithText:(NSString*)text {
+    if (![self ensureHttpsUrlPopulated:NO]) {
+        return nil;
+    }
+    NSString* urlString = [NSString stringWithFormat:@"%@/actions/clipboard?uniqueid=%@&type=text", _baseHTTPSURL, _uniqueId];
+    NSMutableURLRequest* request = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:urlString]];
+    [request setTimeoutInterval:10];
+    if (text != nil) {
+        [request setHTTPMethod:@"POST"];
+        [request setHTTPBody:[text dataUsingEncoding:NSUTF8StringEncoding]];
+        [request setValue:@"text/plain; charset=utf-8" forHTTPHeaderField:@"Content-Type"];
+    }
+    return request;
+}
+
+- (NSData*) executeRawRequest:(NSURLRequest*)request statusCode:(NSInteger*)statusCode {
+    if (statusCode) {
+        *statusCode = 0;
+    }
+    if (!request) {
+        return nil;
+    }
+    
+    __block NSData* body = nil;
+    __block NSInteger status = 0;
+    dispatch_semaphore_t requestLock = dispatch_semaphore_create(0);
+    NSURLSession* urlSession = [NSURLSession sessionWithConfiguration:[NSURLSessionConfiguration ephemeralSessionConfiguration] delegate:self delegateQueue:nil];
+    [[urlSession dataTaskWithRequest:request completionHandler:^(NSData * __nullable data, NSURLResponse * __nullable response, NSError * __nullable error) {
+        if (error == nil && [response isKindOfClass:[NSHTTPURLResponse class]]) {
+            status = ((NSHTTPURLResponse*)response).statusCode;
+            body = data;
+        } else if (error != nil) {
+            Log(LOG_W, @"Raw request failed: %@", error);
+        }
+        dispatch_semaphore_signal(requestLock);
+    }] resume];
+    dispatch_semaphore_wait(requestLock, DISPATCH_TIME_FOREVER);
+    [urlSession invalidateAndCancel];
+    
+    if (statusCode) {
+        *statusCode = status;
+    }
+    return body;
+}
+
 - (NSURLRequest*) createRequestFromString:(NSString*) urlString timeout:(int)timeout {
     NSURL* url = [[NSURL alloc] initWithString:urlString];
     NSMutableURLRequest* request = [NSMutableURLRequest requestWithURL:url];

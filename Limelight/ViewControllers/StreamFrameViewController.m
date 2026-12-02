@@ -13,6 +13,9 @@
 #import "ControllerSupport.h"
 #import "DataManager.h"
 #import "RelativeTouchHandler.h"
+#if !TARGET_OS_TV
+#import "PCRemote.h"
+#endif
 
 #include <sys/socket.h>
 #include <netinet/in.h>
@@ -338,6 +341,42 @@ static NSString* const PCRemoteMenuOnLeftKey = @"pcremote.menuOnLeft";
         }]];
     }
     
+    // PC Remote: clipboard (Apollo) and PC Remote Companion actions
+    NSString *address = self.streamConfig.host;
+    StreamConfiguration *config = self.streamConfig;
+    NSArray<UIMenuElement *> *pc = @[
+        [UIAction actionWithTitle:@"Paste phone clipboard on PC"
+                            image:[UIImage systemImageNamed:@"doc.on.clipboard"]
+                       identifier:nil
+                          handler:^(__kindof UIAction *action) {
+            if (weakSelf) [PCRemoteUI sendPhoneClipboardToStream:config from:weakSelf pasteAfter:YES];
+        }],
+        [UIAction actionWithTitle:@"Copy PC clipboard to phone"
+                            image:[UIImage systemImageNamed:@"square.on.square"]
+                       identifier:nil
+                          handler:^(__kindof UIAction *action) {
+            if (weakSelf) [PCRemoteUI copyPCClipboardFromStream:config from:weakSelf];
+        }],
+        [UIAction actionWithTitle:@"Files on PC"
+                            image:[UIImage systemImageNamed:@"folder"]
+                       identifier:nil
+                          handler:^(__kindof UIAction *action) {
+            if (weakSelf) [PCRemoteUI showFilesForAddress:address from:weakSelf];
+        }],
+        [UIAction actionWithTitle:@"PC status"
+                            image:[UIImage systemImageNamed:@"gauge"]
+                       identifier:nil
+                          handler:^(__kindof UIAction *action) {
+            if (weakSelf) [PCRemoteUI showStatusForAddress:address from:weakSelf];
+        }],
+        [UIAction actionWithTitle:@"Restart PC…"
+                            image:[UIImage systemImageNamed:@"arrow.clockwise"]
+                       identifier:nil
+                          handler:^(__kindof UIAction *action) {
+            if (weakSelf) [PCRemoteUI confirmRestartForAddress:address from:weakSelf];
+        }],
+    ];
+    
     NSMutableArray<UIMenuElement *> *cursor = [[NSMutableArray alloc] init];
     if (!_settings.absoluteTouchMode) {
         UIAction *precise = [UIAction actionWithTitle:@"Precise cursor"
@@ -389,6 +428,7 @@ static NSString* const PCRemoteMenuOnLeftKey = @"pcremote.menuOnLeft";
     
     return @[
         [UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:main],
+        [UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:pc],
         [UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:cursor],
         [UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:@[disconnect]],
     ];

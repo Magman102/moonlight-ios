@@ -36,7 +36,19 @@ jobs:
           submodules: recursive
 
       - name: Download ${{ matrix.platform }} platform
-        run: xcodebuild -downloadPlatform ${{ matrix.platform }}
+        # The download sometimes fails on the runner ("Unable to connect to
+        # simulator"). Retry, and carry on if Xcode already has the SDK.
+        run: |
+          for i in 1 2 3; do
+            xcodebuild -downloadPlatform ${{ matrix.platform }} && exit 0
+            echo "Platform download failed (attempt $i), retrying in 20 s"
+            sleep 20
+          done
+          if xcodebuild -showsdks | grep -q -- "-sdk ${{ matrix.sdk }}"; then
+            echo "::warning::Platform download failed; using the SDK bundled with Xcode"
+            exit 0
+          fi
+          exit 1
 
       - name: Build Debug
         run: xcodebuild -project Moonlight.xcodeproj -scheme "${{ matrix.scheme }}" -configuration Debug -sdk ${{ matrix.sdk }} clean build

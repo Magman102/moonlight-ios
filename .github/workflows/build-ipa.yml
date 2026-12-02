@@ -1,0 +1,133 @@
+name: Build iPhone app (unsigned IPA)
+
+# Builds an unsigned .ipa for sideloading with SideStore (free Apple ID).
+# - Every run uploads the .ipa as a workflow artifact.
+# - Runs on the default branch (and manual runs) also publish a GitHub release
+#   with the .ipa and a SideStore source file, so the phone can install and
+#   update the app without a computer.
+
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ipa-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+env:
+  APP_NAME: PC Remote
+  BUNDLE_ID: com.magman102.pcremote
+  IPA_NAME: PCRemote.ipa
+
+jobs:
+  ipa:
+    name: Build unsigned IPA
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Show Xcode
+        run: xcodebuild -version
+
+      - name: Download iOS platform
+        run: xcodebuild -downloadPlatform iOS
+
+      - name: Build for iPhone (no signing)
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project Moonlight.xcodeproj \
+            -scheme Moonlight \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/dd \
+            -archivePath build/App.xcarchive \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            PRODUCT_BUNDLE_IDENTIFIER="$BUNDLE_ID" \
+            CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
+            archive | tee build/xcodebuild.log | grep -E "error:|warning: .*deprecated|\*\* (ARCHIVE|BUILD)" || true
+          test -d build/App.xcarchive/Products/Applications
+
+      - name: Package IPA
+        id: pkg
+        run: |
+          APP=$(ls -d build/App.xcarchive/Products/Applications/*.app | head -n1)
+          echo "Built: $APP"
+          /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName $APP_NAME" "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Info.plist"
+          rm -rf Payload && mkdir Payload
+          cp -R "$APP" Payload/
+          zip -qry "$IPA_NAME" Payload
+          ls -l "$IPA_NAME"
+          VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Info.plist")
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "size=$(stat -f%z "$IPA_NAME")" >> "$GITHUB_OUTPUT"
+
+      - name: Upload build log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xcodebuild-log
+          path: build/xcodebuild.log
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PCRemote-${{ github.run_number }}
+          path: ${{ env.IPA_NAME }}
+
+      - name: Publish release for SideStore
+        if: github.event_name != 'pull_request' && (github.ref == format('refs/heads/{0}', github.event.repository.default_branch) || startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.pkg.outputs.version }}
+          SIZE: ${{ steps.pkg.outputs.size }}
+        run: |
+          TAG="build-${{ github.run_number }}"
+          REPO="${{ github.repository }}"
+          DATE=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          cat > source.json <<JSON
+          {
+            "name": "PC Remote",
+            "identifier": "$BUNDLE_ID.source",
+            "apps": [
+              {
+                "name": "$APP_NAME",
+                "bundleIdentifier": "$BUNDLE_ID",
+                "developerName": "Magman102",
+                "localizedDescription": "Remote desktop for your PC over Tailscale (Moonlight iOS fork).",
+                "iconURL": "https://raw.githubusercontent.com/$REPO/${{ github.sha }}/Limelight/Images.xcassets/AppIcon.appiconset/Icon-1024.png",
+                "versions": [
+                  {
+                    "version": "$VERSION",
+                    "buildVersion": "${{ github.run_number }}",
+                    "date": "$DATE",
+                    "downloadURL": "https://github.com/$REPO/releases/download/$TAG/$IPA_NAME",
+                    "size": $SIZE,
+                    "minOSVersion": "15.0"
+                  }
+                ]
+              }
+            ]
+          }
+          JSON
+          python3 -m json.tool source.json > /dev/null
+          gh release create "$TAG" "$IPA_NAME" source.json \
+            --repo "$REPO" \
+            --target "${{ github.sha }}" \
+            --title "PC Remote build ${{ github.run_number }}" \
+            --notes "Unsigned build of ${{ github.sha }}. Install with SideStore." \
+            --latest

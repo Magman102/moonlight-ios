@@ -555,7 +555,7 @@ static NSMutableSet* hostList;
     [longClickAlert addAction:[UIAlertAction actionWithTitle:yuv444 ? @"Sharper Text (4:4:4): On" : @"Sharper Text (4:4:4): Off" style:UIAlertActionStyleDefault handler:^(UIAlertAction* action) {
         [[NSUserDefaults standardUserDefaults] setBool:!yuv444 forKey:PCRemoteYUV444Key];
         NSString* msg = !yuv444
-            ? @"Text and thin lines look sharper, at a slightly higher bitrate. It needs HEVC and Apollo's 4:4:4 encoding. If the next stream stays black or won't start, turn this off again."
+            ? @"Text and thin lines look sharper, at a slightly higher bitrate. It only works with HEVC, and only if the iPhone can decode 4:4:4 video. If the next stream stays black or won't start, turn this off again."
             : @"Back to standard color (4:2:0).";
         [PCRemoteUI showMessage:msg title:!yuv444 ? @"Sharper Text On" : @"Sharper Text Off" from:[self activeViewController]];
     }]];

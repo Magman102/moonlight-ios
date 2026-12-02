@@ -100,7 +100,7 @@ static NSString* PCRemoteUnreachableMessage(void) {
     }
     if (status == 401) {
         [self setToken:nil];
-        return @"The PC didn't accept the helper code. Run \"pcremote-companion.exe token\" on the PC and enter the code again.";
+        return @"The PC didn't accept the companion code. Run PC Remote Setup on the PC again to see it, then enter it again.";
     }
     if (status >= 400 || status == 0) {
         NSString* message = [json isKindOfClass:[NSDictionary class]] ? json[@"error"] : nil;
@@ -525,7 +525,7 @@ static NSString* PCRemoteUnreachableMessage(void) {
     [vc presentViewController:alert animated:YES completion:nil];
 }
 
-// Asks once for the helper code that "pcremote-companion.exe token" prints on the PC.
+// Asks once for the companion code that PC Remote Setup shows on the PC.
 + (void)withCompanionForAddress:(NSString*)address from:(UIViewController*)vc run:(void (^)(PCRemoteCompanion* companion))block {
     PCRemoteCompanion* companion = [[PCRemoteCompanion alloc] initWithAddress:address];
     if ([companion hasToken]) {
@@ -533,12 +533,12 @@ static NSString* PCRemoteUnreachableMessage(void) {
         return;
     }
     UIAlertController* alert = [UIAlertController alertControllerWithTitle:@"Connect to PC Remote Companion"
-                                                                   message:@"On the PC, run \"pcremote-companion.exe token\" and enter the code it shows. You only need to do this once."
+                                                                   message:@"Enter the companion code PC Remote Setup showed on the PC (also saved in \"PC Remote details.txt\" on its Desktop). You only need to do this once."
                                                             preferredStyle:UIAlertControllerStyleAlert];
     [alert addTextFieldWithConfigurationHandler:^(UITextField* field) {
-        field.placeholder = @"Helper code";
+        field.placeholder = @"Code, like K7QM-2XDP-HN4R-WZ8A-T3FB";
         field.autocorrectionType = UITextAutocorrectionTypeNo;
-        field.autocapitalizationType = UITextAutocapitalizationTypeNone;
+        field.autocapitalizationType = UITextAutocapitalizationTypeAllCharacters;
     }];
     [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
     [alert addAction:[UIAlertAction actionWithTitle:@"Connect" style:UIAlertActionStyleDefault handler:^(UIAlertAction* action) {
@@ -644,7 +644,7 @@ static NSString* PCRemoteUnreachableMessage(void) {
 
 + (void)forgetHelperCodeForAddress:(NSString*)address from:(UIViewController*)vc {
     [[[PCRemoteCompanion alloc] initWithAddress:address] setToken:nil];
-    [self showMessage:@"You'll be asked for the code again next time." title:@"Helper code removed" from:vc];
+    [self showMessage:@"You'll be asked for the code again next time." title:@"Companion code removed" from:vc];
 }
 
 #pragma mark Clipboard (Apollo)

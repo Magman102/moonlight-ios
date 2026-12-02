@@ -115,7 +115,7 @@ jobs:
                 "bundleIdentifier": "$BUNDLE_ID",
                 "developerName": "Magman102",
                 "localizedDescription": "Remote desktop for your PC over Tailscale (Moonlight iOS fork).",
-                "iconURL": "https://raw.githubusercontent.com/$REPO/${{ github.sha }}/Limelight/Images.xcassets/AppIcon.appiconset/Icon-1024.png",
+                "iconURL": "https://raw.githubusercontent.com/$REPO/${{ github.sha }}/Limelight/Images.xcassets/AppIcon.appiconset/1024x%20icon.png",
                 "versions": [
                   {
                     "version": "$VERSION",

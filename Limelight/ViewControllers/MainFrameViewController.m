@@ -550,6 +550,15 @@ static NSMutableSet* hostList;
             [PCRemoteUI forgetHelperCodeForAddress:companionAddress from:[self activeViewController]];
         }]];
     }
+    // PC Remote: experimental full-color (4:4:4) video for sharper text
+    BOOL yuv444 = [[NSUserDefaults standardUserDefaults] boolForKey:PCRemoteYUV444Key];
+    [longClickAlert addAction:[UIAlertAction actionWithTitle:yuv444 ? @"Sharper Text (4:4:4): On" : @"Sharper Text (4:4:4): Off" style:UIAlertActionStyleDefault handler:^(UIAlertAction* action) {
+        [[NSUserDefaults standardUserDefaults] setBool:!yuv444 forKey:PCRemoteYUV444Key];
+        NSString* msg = !yuv444
+            ? @"Text and thin lines look sharper, at a slightly higher bitrate. It needs HEVC and Apollo's 4:4:4 encoding. If the next stream stays black or won't start, turn this off again."
+            : @"Back to standard color (4:2:0).";
+        [PCRemoteUI showMessage:msg title:!yuv444 ? @"Sharper Text On" : @"Sharper Text Off" from:[self activeViewController]];
+    }]];
 #endif
 #if !TARGET_OS_TV
     if (host.state != StateOnline) {
@@ -704,6 +713,14 @@ static NSMutableSet* hostList;
             break;
     }
     
+#if !TARGET_OS_TV
+    // PC Remote: offer HEVC 4:4:4 when the experimental "Sharper Text" option is on
+    if ([[NSUserDefaults standardUserDefaults] boolForKey:PCRemoteYUV444Key] &&
+        (_streamConfig.supportedVideoFormats & VIDEO_FORMAT_H265)) {
+        _streamConfig.supportedVideoFormats |= VIDEO_FORMAT_H265_REXT8_444;
+    }
+#endif
+
     // HEVC is supported if the user wants it (or it's required by the chosen resolution) and the SoC supports it
     if ((_streamConfig.width > 4096 || _streamConfig.height > 4096 || streamSettings.enableHdr) && VTIsHardwareDecodeSupported(kCMVideoCodecType_HEVC)) {
         _streamConfig.supportedVideoFormats |= VIDEO_FORMAT_H265;

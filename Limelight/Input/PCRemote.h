@@ -13,6 +13,9 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
+// NSUserDefaults key for the experimental "Sharper Text" (HEVC 4:4:4) option.
+extern NSString* const PCRemoteYUV444Key;
+
 typedef void (^PCRemoteJSONHandler)(NSDictionary* _Nullable json, NSString* _Nullable error);
 
 @interface PCRemoteCompanion : NSObject

@@ -20,6 +20,8 @@ static NSString* PCRemoteUnreachableMessage(void) {
 
 #pragma mark - Companion client
 
+NSString* const PCRemoteYUV444Key = @"pcremote.yuv444";
+
 @implementation PCRemoteCompanion
 
 + (NSString*)hostnameFromAddress:(NSString*)address {

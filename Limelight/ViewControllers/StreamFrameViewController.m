@@ -12,6 +12,7 @@
 #import "StreamManager.h"
 #import "ControllerSupport.h"
 #import "DataManager.h"
+#import "RelativeTouchHandler.h"
 
 #include <sys/socket.h>
 #include <netinet/in.h>
@@ -50,6 +51,9 @@
     
 #if !TARGET_OS_TV
     UIScreenEdgePanGestureRecognizer *_exitSwipeRecognizer;
+    UIButton *_menuButton;
+    NSLayoutConstraint *_menuButtonLeft;
+    NSLayoutConstraint *_menuButtonRight;
 #endif
 }
 
@@ -202,14 +206,202 @@
         [self.view addSubview:_scrollView];
     }
     else {
+#if TARGET_OS_TV
         // Add StreamView directly in relative mode
         [self.view addSubview:_streamView];
+#else
+        // PC Remote: pinch to zoom in trackpad mode too. Panning is left to the
+        // trackpad (two-finger scroll), and the zoomed view follows the cursor.
+        _scrollView = [[UIScrollView alloc] initWithFrame:self.view.frame];
+        [_scrollView setScrollEnabled:NO];
+        [_scrollView setDelaysContentTouches:NO];
+        [_scrollView setShowsHorizontalScrollIndicator:NO];
+        [_scrollView setShowsVerticalScrollIndicator:NO];
+        [_scrollView setDelegate:self];
+        [_scrollView setMinimumZoomScale:1.0f];
+        [_scrollView setMaximumZoomScale:4.0f];
+        [_scrollView addSubview:_streamView];
+        [self.view addSubview:_scrollView];
+        
+        [[NSNotificationCenter defaultCenter] addObserver:self
+                                                 selector:@selector(cursorMoved:)
+                                                     name:PCRemoteCursorMovedNotification
+                                                   object:nil];
+#endif
     }
     
     [self.view addSubview:_stageLabel];
     [self.view addSubview:_spinner];
     [self.view addSubview:_tipLabel];
+    
+#if !TARGET_OS_TV
+    [self setupMenuButton];
+#endif
 }
+
+#if !TARGET_OS_TV
+#pragma mark - PC Remote menu and zoom
+
+static NSString* const PCRemoteMenuOnLeftKey = @"pcremote.menuOnLeft";
+
+- (void)cursorMoved:(NSNotification *)notification {
+    if (_scrollView == nil || _scrollView.zoomScale <= 1.01) {
+        return;
+    }
+    
+    // Cursor position in StreamView coordinates
+    CGPoint norm = [notification.object CGPointValue];
+    CGSize videoSize = [_streamView getVideoAreaSize];
+    CGRect bounds = _streamView.bounds;
+    CGPoint cursor = CGPointMake((bounds.size.width - videoSize.width) / 2 + norm.x * videoSize.width,
+                                 (bounds.size.height - videoSize.height) / 2 + norm.y * videoSize.height);
+    
+    // Keep the cursor away from the edges of the visible part
+    CGFloat zoom = _scrollView.zoomScale;
+    CGRect visible = CGRectMake(_scrollView.contentOffset.x / zoom, _scrollView.contentOffset.y / zoom,
+                                _scrollView.bounds.size.width / zoom, _scrollView.bounds.size.height / zoom);
+    CGFloat marginX = visible.size.width * 0.15;
+    CGFloat marginY = visible.size.height * 0.15;
+    CGPoint origin = visible.origin;
+    if (cursor.x < origin.x + marginX) {
+        origin.x = cursor.x - marginX;
+    } else if (cursor.x > origin.x + visible.size.width - marginX) {
+        origin.x = cursor.x - visible.size.width + marginX;
+    }
+    if (cursor.y < origin.y + marginY) {
+        origin.y = cursor.y - marginY;
+    } else if (cursor.y > origin.y + visible.size.height - marginY) {
+        origin.y = cursor.y - visible.size.height + marginY;
+    }
+    
+    CGPoint offset = CGPointMake(origin.x * zoom, origin.y * zoom);
+    offset.x = MIN(MAX(offset.x, 0), MAX(_scrollView.contentSize.width - _scrollView.bounds.size.width, 0));
+    offset.y = MIN(MAX(offset.y, 0), MAX(_scrollView.contentSize.height - _scrollView.bounds.size.height, 0));
+    if (!CGPointEqualToPoint(offset, _scrollView.contentOffset)) {
+        [_scrollView setContentOffset:offset animated:NO];
+    }
+}
+
+- (void)setupMenuButton {
+    _menuButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    UIImageSymbolConfiguration *symbolConfig = [UIImageSymbolConfiguration configurationWithPointSize:28 weight:UIImageSymbolWeightRegular];
+    [_menuButton setImage:[UIImage systemImageNamed:@"ellipsis.circle.fill" withConfiguration:symbolConfig] forState:UIControlStateNormal];
+    _menuButton.tintColor = [UIColor whiteColor];
+    _menuButton.alpha = 0.4;
+    _menuButton.hidden = YES;
+    _menuButton.showsMenuAsPrimaryAction = YES;
+    _menuButton.translatesAutoresizingMaskIntoConstraints = NO;
+    
+    __weak StreamFrameViewController *weakSelf = self;
+    UIDeferredMenuElement *items = [UIDeferredMenuElement elementWithUncachedProvider:^(void (^completion)(NSArray<UIMenuElement *> *)) {
+        StreamFrameViewController *strongSelf = weakSelf;
+        completion(strongSelf ? [strongSelf menuItems] : @[]);
+    }];
+    _menuButton.menu = [UIMenu menuWithTitle:@"" children:@[items]];
+    [self.view addSubview:_menuButton];
+    
+    UILayoutGuide *safe = self.view.safeAreaLayoutGuide;
+    _menuButtonLeft = [_menuButton.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor constant:8];
+    _menuButtonRight = [_menuButton.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-8];
+    [NSLayoutConstraint activateConstraints:@[
+        [_menuButton.centerYAnchor constraintEqualToAnchor:safe.centerYAnchor],
+        [_menuButton.widthAnchor constraintEqualToConstant:44],
+        [_menuButton.heightAnchor constraintEqualToConstant:44],
+    ]];
+    [self placeMenuButton];
+}
+
+- (void)placeMenuButton {
+    BOOL onLeft = [[NSUserDefaults standardUserDefaults] boolForKey:PCRemoteMenuOnLeftKey];
+    _menuButtonLeft.active = onLeft;
+    _menuButtonRight.active = !onLeft;
+    [self.view layoutIfNeeded];
+}
+
+- (NSArray<UIMenuElement *> *)menuItems {
+    __weak StreamFrameViewController *weakSelf = self;
+    NSMutableArray<UIMenuElement *> *main = [[NSMutableArray alloc] init];
+    
+    [main addObject:[UIAction actionWithTitle:[_streamView isKeyboardVisible] ? @"Hide keyboard" : @"Keyboard"
+                                        image:[UIImage systemImageNamed:@"keyboard"]
+                                   identifier:nil
+                                      handler:^(__kindof UIAction *action) {
+        [[weakSelf streamViewForMenu] toggleKeyboard];
+    }]];
+    
+    if (_scrollView != nil && _scrollView.zoomScale > 1.01) {
+        [main addObject:[UIAction actionWithTitle:@"Reset zoom"
+                                            image:[UIImage systemImageNamed:@"arrow.down.right.and.arrow.up.left"]
+                                       identifier:nil
+                                          handler:^(__kindof UIAction *action) {
+            [[weakSelf scrollViewForMenu] setZoomScale:1.0 animated:YES];
+        }]];
+    }
+    
+    NSMutableArray<UIMenuElement *> *cursor = [[NSMutableArray alloc] init];
+    if (!_settings.absoluteTouchMode) {
+        UIAction *precise = [UIAction actionWithTitle:@"Precise cursor"
+                                                image:[UIImage systemImageNamed:@"cursorarrow.motionlines"]
+                                           identifier:nil
+                                              handler:^(__kindof UIAction *action) {
+            [[NSUserDefaults standardUserDefaults] setBool:![RelativeTouchHandler preciseCursorEnabled]
+                                                    forKey:PCRemotePreciseCursorKey];
+        }];
+        precise.state = [RelativeTouchHandler preciseCursorEnabled] ? UIMenuElementStateOn : UIMenuElementStateOff;
+        [cursor addObject:precise];
+        
+        double speed = [[NSUserDefaults standardUserDefaults] doubleForKey:PCRemoteCursorSpeedKey];
+        if (speed <= 0) {
+            speed = 1.5;
+        }
+        NSMutableArray<UIMenuElement *> *speeds = [[NSMutableArray alloc] init];
+        NSArray *choices = @[@[@"Slow", @1.0], @[@"Normal", @1.5], @[@"Fast", @2.2]];
+        for (NSArray *choice in choices) {
+            double value = [choice[1] doubleValue];
+            UIAction *item = [UIAction actionWithTitle:choice[0] image:nil identifier:nil handler:^(__kindof UIAction *action) {
+                [[NSUserDefaults standardUserDefaults] setDouble:value forKey:PCRemoteCursorSpeedKey];
+            }];
+            item.state = fabs(speed - value) < 0.01 ? UIMenuElementStateOn : UIMenuElementStateOff;
+            [speeds addObject:item];
+        }
+        [cursor addObject:[UIMenu menuWithTitle:@"Cursor speed"
+                                          image:[UIImage systemImageNamed:@"speedometer"]
+                                     identifier:nil
+                                        options:0
+                                       children:speeds]];
+    }
+    BOOL onLeft = [[NSUserDefaults standardUserDefaults] boolForKey:PCRemoteMenuOnLeftKey];
+    [cursor addObject:[UIAction actionWithTitle:onLeft ? @"Move this button right" : @"Move this button left"
+                                          image:[UIImage systemImageNamed:@"arrow.left.and.right"]
+                                     identifier:nil
+                                        handler:^(__kindof UIAction *action) {
+        [[NSUserDefaults standardUserDefaults] setBool:!onLeft forKey:PCRemoteMenuOnLeftKey];
+        [weakSelf placeMenuButton];
+    }]];
+    
+    UIAction *disconnect = [UIAction actionWithTitle:@"Disconnect"
+                                               image:[UIImage systemImageNamed:@"xmark.circle"]
+                                          identifier:nil
+                                             handler:^(__kindof UIAction *action) {
+        [weakSelf returnToMainFrame];
+    }];
+    disconnect.attributes = UIMenuElementAttributesDestructive;
+    
+    return @[
+        [UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:main],
+        [UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:cursor],
+        [UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:@[disconnect]],
+    ];
+}
+
+- (StreamView *)streamViewForMenu {
+    return _streamView;
+}
+
+- (UIScrollView *)scrollViewForMenu {
+    return _scrollView;
+}
+#endif
 
 - (UIView *)viewForZoomingInScrollView:(UIScrollView *)scrollView {
     return _streamView;
@@ -374,6 +566,9 @@
         // the first frame of video.
         self->_stageLabel.hidden = YES;
         self->_tipLabel.hidden = YES;
+#if !TARGET_OS_TV
+        self->_menuButton.hidden = NO;
+#endif
         
         [self->_streamView showOnScreenControls];
         

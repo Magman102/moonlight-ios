@@ -10,9 +10,14 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
+extern NSString* const PCRemoteCursorMovedNotification;
+extern NSString* const PCRemotePreciseCursorKey;
+extern NSString* const PCRemoteCursorSpeedKey;
+
 @interface RelativeTouchHandler : UIResponder
 
 -(id)initWithView:(StreamView*)view;
++(BOOL)preciseCursorEnabled;
 
 @end
 

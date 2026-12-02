@@ -29,6 +29,9 @@
                   config:(StreamConfiguration*)streamConfig;
 - (void) showOnScreenControls;
 - (OnScreenControlsLevel) getCurrentOscState;
+- (CGSize) getVideoAreaSize;
+- (void) toggleKeyboard;
+- (BOOL) isKeyboardVisible;
 
 #if !TARGET_OS_TV
 - (void) updateCursorLocation:(CGPoint)location isMouse:(BOOL)isMouse;

@@ -13,12 +13,20 @@
 static const int REFERENCE_WIDTH = 1280;
 static const int REFERENCE_HEIGHT = 720;
 
+// PC Remote: in precise cursor mode the phone keeps track of where the
+// cursor is and sends absolute positions, so the zoom view can follow it.
+static const short PRECISE_REFERENCE = 4096;
+NSString* const PCRemoteCursorMovedNotification = @"PCRemoteCursorMoved";
+NSString* const PCRemotePreciseCursorKey = @"pcremote.preciseCursor";
+NSString* const PCRemoteCursorSpeedKey = @"pcremote.cursorSpeed";
+
 @implementation RelativeTouchHandler {
     CGPoint touchLocation, originalLocation;
     BOOL touchMoved;
     BOOL isDragging;
     NSTimer* dragTimer;
     NSUInteger peakTouchCount;
+    CGPoint preciseCursor; // normalized 0..1 within the video area
     
 #if TARGET_OS_TV
     UIGestureRecognizer* remotePressRecognizer;
@@ -31,6 +39,7 @@ static const int REFERENCE_HEIGHT = 720;
 - (id)initWithView:(StreamView*)view {
     self = [self init];
     self->view = view;
+    self->preciseCursor = CGPointMake(0.5, 0.5);
     
 #if TARGET_OS_TV
     remotePressRecognizer = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(remoteButtonPressed:)];
@@ -44,6 +53,31 @@ static const int REFERENCE_HEIGHT = 720;
 #endif
     
     return self;
+}
+
++ (BOOL)preciseCursorEnabled {
+    id value = [[NSUserDefaults standardUserDefaults] objectForKey:PCRemotePreciseCursorKey];
+    return value == nil ? YES : [value boolValue];
+}
+
++ (CGFloat)cursorSpeed {
+    double speed = [[NSUserDefaults standardUserDefaults] doubleForKey:PCRemoteCursorSpeedKey];
+    return speed > 0 ? speed : 1.5;
+}
+
+- (void)movePreciseCursorByX:(CGFloat)dx y:(CGFloat)dy {
+    CGSize videoSize = [(StreamView*)view getVideoAreaSize];
+    if (videoSize.width <= 0 || videoSize.height <= 0) {
+        return;
+    }
+    CGFloat speed = [RelativeTouchHandler cursorSpeed];
+    preciseCursor.x = MIN(MAX(preciseCursor.x + dx / videoSize.width * speed, 0), 1);
+    preciseCursor.y = MIN(MAX(preciseCursor.y + dy / videoSize.height * speed, 0), 1);
+    LiSendMousePositionEvent((short)(preciseCursor.x * (PRECISE_REFERENCE - 1)),
+                             (short)(preciseCursor.y * (PRECISE_REFERENCE - 1)),
+                             PRECISE_REFERENCE, PRECISE_REFERENCE);
+    [[NSNotificationCenter defaultCenter] postNotificationName:PCRemoteCursorMovedNotification
+                                                        object:[NSValue valueWithCGPoint:preciseCursor]];
 }
 
 - (BOOL)isConfirmedMove:(CGPoint)currentPoint from:(CGPoint)originalPoint {
@@ -90,9 +124,15 @@ static const int REFERENCE_HEIGHT = 720;
         {
             int deltaX = (currentLocation.x - touchLocation.x) * (REFERENCE_WIDTH / view.bounds.size.width);
             int deltaY = (currentLocation.y - touchLocation.y) * (REFERENCE_HEIGHT / view.bounds.size.height);
+            BOOL precise = [RelativeTouchHandler preciseCursorEnabled];
             
-            if (deltaX != 0 || deltaY != 0) {
-                LiSendMouseMoveEvent(deltaX, deltaY);
+            if (precise || deltaX != 0 || deltaY != 0) {
+                if (precise) {
+                    [self movePreciseCursorByX:currentLocation.x - touchLocation.x
+                                             y:currentLocation.y - touchLocation.y];
+                } else {
+                    LiSendMouseMoveEvent(deltaX, deltaY);
+                }
                 touchLocation = currentLocation;
                 
                 // If we've moved far enough to confirm this wasn't just human/machine error,

@@ -205,7 +205,11 @@ static NSString* PCRemoteUnreachableMessage(void) {
                 [weakSelf askForNewFolder];
             }],
         ]];
-        UIBarButtonItem* add = [[UIBarButtonItem alloc] initWithTitle:nil image:[UIImage systemImageNamed:@"plus"] primaryAction:nil menu:addMenu];
+        UIBarButtonItem* add = [[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"plus"]
+                                                                style:UIBarButtonItemStylePlain
+                                                               target:nil
+                                                               action:nil];
+        add.menu = addMenu;
         [items addObject:add];
     }
     self.navigationItem.rightBarButtonItems = items;
